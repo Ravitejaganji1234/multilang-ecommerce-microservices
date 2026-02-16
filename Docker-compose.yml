@@ -1,0 +1,103 @@
+version: "3.9"
+
+services:
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    restart: unless-stopped
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+
+  postgres-user:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: userdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: root
+    volumes:
+      - user-db:/var/lib/postgresql/data
+
+  postgres-order:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: orderdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: root
+    volumes:
+      - order-db:/var/lib/postgresql/data
+
+  postgres-product:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: productdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: root
+    volumes:
+      - product-db:/var/lib/postgresql/data
+
+  user-service:
+    build: ./user-service
+    depends_on:
+      - postgres-user
+    restart: unless-stopped
+    environment:
+      DB_URL: host=postgres-user user=postgres password=root dbname=userdb port=5432 sslmode=disable
+      JWT_SECRET: my-super-secret-key-which-is-very-long-and-secure-123
+
+  product-service:
+    build: ./product-service
+    depends_on:
+      - postgres-product
+    restart: unless-stopped
+    environment:
+      DB_URL: postgresql://postgres:root@postgres-product:5432/productdb
+
+  order-service:
+    build: ./orderservice
+    depends_on:
+      - postgres-order
+      - rabbitmq
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-order:5432/orderdb
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: root
+      SPRING_RABBITMQ_HOST: rabbitmq
+
+  payment-service:
+    build: ./payment-service
+    depends_on:
+      - rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_URL: amqp://rabbitmq:5672
+      ORDER_QUEUE: order.queue
+      PAYMENT_EXCHANGE: payment.exchange
+      PAYMENT_ROUTING_KEY: payment.completed
+
+  api-gateway:
+    build: ./apigateway
+    depends_on:
+      - user-service
+      - product-service
+      - order-service
+    restart: unless-stopped
+    environment:
+      JWT_SECRET: my-super-secret-key-which-is-very-long-and-secure-123
+    ports:
+      - "8085:8085"
+
+  frontend:
+    build: ./ecommerce-frontend
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+
+volumes:
+  user-db:
+  order-db:
+  product-db:

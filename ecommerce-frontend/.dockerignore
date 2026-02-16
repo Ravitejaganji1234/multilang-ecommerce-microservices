@@ -1,0 +1,8 @@
+node_modules
+target
+.git
+.gitignore
+Dockerfile
+docker-compose.yml
+dist
+*.log
